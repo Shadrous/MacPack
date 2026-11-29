@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>MacPack</string>
+<key>CFBundleIdentifier</key><string>dev.shadrous.macpack</string>
+<key>CFBundleExecutable</key><string>MacPack</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>LSUIElement</key><true/>
+<key>LSMultipleInstancesProhibited</key><true/>
+<key>LSMinimumSystemVersion</key><string>12.0</string>
+<key>NSAccessibilityUsageDescription</key><string>WheelGlide smooths scroll-wheel input.</string>
+</dict></plist>

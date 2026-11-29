@@ -1,0 +1,11 @@
+[package]
+name = "fan-control"
+version = "0.1.0"
+edition = "2024"
+default-run = "fan-control"
+
+[dependencies]
+tempfile = "3"
+async-channel = "2"
+libc = "0.2"
+objc2-foundation = {version="0.3", default-features=false, features=["std", "NSProcessInfo"]}

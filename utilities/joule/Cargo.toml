@@ -1,0 +1,23 @@
+[package]
+name = "joule"
+version = "0.1.4"
+edition = "2024"
+description = "A featherweight macOS menu bar app that shows which apps and devices are drawing power."
+license = "MIT"
+repository = "https://github.com/Shadrous/joule"
+keywords = ["macos", "menubar", "battery", "energy", "gpui"]
+categories = ["gui", "os::macos-apis"]
+
+[dependencies]
+gpui = { version = "0.2.2", default-features = false, features = ["font-kit", "runtime_shaders"] }
+futures = "0.3"
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+core-foundation = "0.10"
+core-foundation-sys = "0.8"
+objc2 = "0.6"
+raw-window-handle = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSString", "NSData", "NSGeometry", "NSObject", "NSArray", "NSDictionary"] }
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSStatusBar", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSView", "NSResponder", "NSImage", "NSWindow", "NSScreen", "NSEvent", "NSWorkspace", "NSBitmapImageRep", "NSImageRep", "NSGraphics", "NSRunningApplication", "NSCell", "NSButtonCell", "NSActionCell", "NSGraphicsContext", "NSAppearance", "NSFontDescriptor", "NSFont", "block2", "objc2-core-foundation"] }
