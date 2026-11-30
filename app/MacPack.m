@@ -9,6 +9,11 @@ static NSString *const identifiers[] = {@"dev.joule.menubar", @"local.wheelglide
 static const double travels[] = {0.5, 0.75, 1, 1.25, 1.4, 1.5, 2, 3, 4};
 static NSString *const chargeLimitPath = @"/usr/local/bin/chargelimit";
 
+static NSAttributedString *readingTitle(NSString *text) {
+    return [[NSAttributedString alloc] initWithString:text
+        attributes:@{NSForegroundColorAttributeName: NSColor.labelColor}];
+}
+
 @interface Child : NSObject
 @property NSTask *task;
 @property NSFileHandle *input;
@@ -157,6 +162,7 @@ static NSString *const chargeLimitPath = @"/usr/local/bin/chargelimit";
 - (void)buildJouleMenu {
     joulePlaceholder = [jouleMenu addItemWithTitle:@"Sampling power…" action:NULL keyEquivalent:@""];
     joulePlaceholder.enabled = NO;
+    joulePlaceholder.attributedTitle = readingTitle(joulePlaceholder.title);
     NSArray<NSString *> *titles = @[@"Battery", @"Apps", @"System", @"Devices"];
     const NSUInteger capacities[] = {4, 9, 4, 9};
     NSMutableArray *sections = [NSMutableArray arrayWithCapacity:titles.count];
@@ -192,14 +198,15 @@ static NSString *const chargeLimitPath = @"/usr/local/bin/chargelimit";
             id value = index <= values.count ? values[index - 1] : nil;
             NSMenuItem *item = items[index];
             BOOL hasValue = [value isKindOfClass:NSString.class] && [value length] > 0;
-            if (hasValue && ![item.title isEqual:value]) item.title = value;
+            if (hasValue && ![item.title isEqual:value]) item.attributedTitle = readingTitle(value);
             item.hidden = !hasValue;
             visible |= hasValue;
         }
         items.firstObject.hidden = !visible;
         populated |= visible;
     }
-    joulePlaceholder.title = details ? @"No power details available" : @"Sampling power…";
+    NSString *placeholder = details ? @"No power details available" : @"Sampling power…";
+    if (![joulePlaceholder.title isEqual:placeholder]) joulePlaceholder.attributedTitle = readingTitle(placeholder);
     joulePlaceholder.hidden = populated;
 }
 - (void)line:(NSString *)line utility:(Utility)u {

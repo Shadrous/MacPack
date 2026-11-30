@@ -162,7 +162,7 @@ fn detail_rows(snapshot: &Snapshot, devices: &[Device]) -> Vec<Vec<String>> {
         ("System CPU", draw.system_cpu),
         ("Unattributed GPU", draw.gpu_other),
         ("Neural Engine", draw.neural_engine),
-        ("Display and other", draw.display_other),
+        ("Unattributed power", draw.display_other),
     ]
     .into_iter()
     .filter(|(_, watts)| *watts >= MIN_WATTS)
