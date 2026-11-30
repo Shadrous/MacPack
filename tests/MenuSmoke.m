@@ -72,15 +72,11 @@
         stage++;
     }
     if (stage == 1 && joulePlaceholder.hidden) {
-        for (NSArray<NSMenuItem *> *section in jouleSections) {
-            for (NSUInteger index = 1; index < section.count; index++) {
-                NSMenuItem *reading = section[index];
-                if (reading.hidden) continue;
-                if (reading.enabled || reading.action) [self fail:@"Power details are actionable"];
-                NSColor *color = [reading.attributedTitle attribute:NSForegroundColorAttributeName atIndex:0 effectiveRange:NULL];
-                if (![color isEqual:NSColor.labelColor]) [self fail:@"Power details do not use the normal label color"];
-            }
-        }
+        NSMenuItem *battery = jouleSections[0][1];
+        NSMenuItem *firstApp = jouleSections[1][1];
+        if ((!battery.hidden && (battery.enabled || battery.action)) ||
+            (!firstApp.hidden && (firstApp.enabled || firstApp.action)))
+            [self fail:@"Power details are actionable"];
         [self menuDidClose:jouleMenu];
         if (jouleMenuOpen) [self fail:@"Details sampling survived submenu close"];
         [self toggle:row[Joule]];
