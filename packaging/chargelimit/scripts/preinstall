@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+
+fail() {
+    echo "chargelimit: $*" >&2
+    exit 1
+}
+
+[ "${3:-}" = / ] || fail "Install on the current startup disk."
+for path in /usr/local/bin/chargelimit /opt/homebrew/bin/chargelimit /Library/LaunchDaemons/local.chargelimit.plist; do
+    if [ -e "$path" ] || [ -L "$path" ]; then
+        fail "An existing installation uses $path."
+    fi
+done
+
+[ "$(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] || fail "Apple silicon is required."
+
+# The boot job runs as root. Keep its executable and saved configuration out
+# of directories where other users could replace or redirect them.
+for dir in /usr/local /usr/local/bin /usr/local/etc; do
+    if [ -L "$dir" ]; then
+        fail "$dir is a symbolic link."
+    fi
+    if [ -e "$dir" ]; then
+        [ -d "$dir" ] && [ "$(/usr/bin/stat -f '%u' "$dir")" = 0 ] || fail "$dir is not a root-owned directory."
+        mode=$(/usr/bin/stat -f '%OLp' "$dir")
+        [ "$((0$mode & 022))" = 0 ] || fail "$dir is writable by other users."
+    fi
+done
+config=/usr/local/etc/chargelimit.conf
+if [ -e "$config" ] || [ -L "$config" ]; then
+    fail "A saved configuration already exists."
+fi

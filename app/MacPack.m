@@ -1,11 +1,13 @@
 #import <AppKit/AppKit.h>
 #include <signal.h>
+#include <sys/stat.h>
 
 typedef NS_ENUM(NSInteger, Utility) { Joule, Wheel, Fan, Count };
 static NSString *const names[] = {@"Joule", @"WheelGlide", @"Fan Control"};
 static NSString *const helpers[] = {@"Joule.app/Contents/MacOS/Joule", @"WheelGlide.app/Contents/MacOS/wheelglide", @"fan-control"};
 static NSString *const identifiers[] = {@"dev.joule.menubar", @"local.wheelglide.app", @"local.fan-control.app"};
 static const double travels[] = {0.5, 0.75, 1, 1.25, 1.4, 1.5, 2, 3, 4};
+static NSString *const chargeLimitPath = @"/usr/local/bin/chargelimit";
 
 @interface Child : NSObject
 @property NSTask *task;
@@ -18,11 +20,11 @@ static const double travels[] = {0.5, 0.75, 1, 1.25, 1.4, 1.5, 2, 3, 4};
 @interface MacPack : NSObject <NSApplicationDelegate, NSMenuDelegate> {
     NSStatusItem *status;
     NSMenu *menu;
-    NSMenuItem *row[Count], *charge, *panel, *inverse, *fanSettings, *note;
+    NSMenuItem *row[Count], *charge, *chargeInstall, *panel, *inverse, *fanSettings, *note;
     NSMenu *travelMenu, *presetMenu;
     Child *children[Count];
     NSString *watts, *preset, *requestedPreset;
-    NSTask *chargeTask;
+    NSTask *chargeTask, *chargeInstallTask;
     NSTimer *chargeTimer;
     BOOL quitting, fanPending, fanEnabled;
 }
@@ -44,6 +46,7 @@ static const double travels[] = {0.5, 0.75, 1, 1.25, 1.4, 1.5, 2, 3, 4};
     [NSUserDefaults.standardUserDefaults registerDefaults:@{@"travel":@1.4, @"inverse":@YES}];
     status = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
     status.button.toolTip = @"MacPack";
+    status.button.image = [NSImage imageWithSystemSymbolName:@"backpack.fill" accessibilityDescription:@"MacPack"];
     status.button.imagePosition = NSImageLeading;
     menu = [NSMenu new];
     menu.autoenablesItems = NO;
@@ -54,9 +57,11 @@ static const double travels[] = {0.5, 0.75, 1, 1.25, 1.4, 1.5, 2, 3, 4};
         NSArray *symbols = @[@"bolt.fill", @"computermouse", @"fanblades"];
         row[u].image = [NSImage imageWithSystemSymbolName:symbols[u] accessibilityDescription:nil];
         if (u == Joule) {
-            charge = [self item:@"chargelimit · checking…" in:menu action:NULL];
+            charge = [menu addItemWithTitle:@"chargelimit · checking…" action:NULL keyEquivalent:@""];
             charge.image = [NSImage imageWithSystemSymbolName:@"battery.75" accessibilityDescription:nil];
             charge.enabled = NO;
+            chargeInstall = [self item:@"Install chargelimit…" in:menu action:@selector(installChargeLimit:)];
+            chargeInstall.hidden = YES;
         }
     }
     [menu addItem:NSMenuItem.separatorItem];
@@ -95,7 +100,6 @@ static const double travels[] = {0.5, 0.75, 1, 1.25, 1.4, 1.5, 2, 3, 4};
     if (fanEnabled && !children[Fan]) row[Fan].state = NSControlStateValueOn;
     BOOL jouleOn = children[Joule].ready && !children[Joule].stopping;
     NSString *label = jouleOn && watts.length ? [@" " stringByAppendingString:watts] : @"";
-    status.button.image = [NSImage imageWithSystemSymbolName:jouleOn ? @"bolt.fill" : @"switch.2" accessibilityDescription:@"MacPack"];
     status.button.title = label;
     row[Joule].title = [@"Joule" stringByAppendingString:label];
     row[Fan].title = fanEnabled && preset ? [@"Fan Control · " stringByAppendingString:preset] : @"Fan Control";
@@ -240,13 +244,69 @@ static const double travels[] = {0.5, 0.75, 1, 1.25, 1.4, 1.5, 2, 3, 4};
         [self stop:Fan]; [self refresh];
     } else if (children[u]) [self stop:u]; else [self start:u];
 }
-- (void)readCharge {
-    if (chargeTask) return;
-    NSString *path = @"/usr/local/bin/chargelimit";
-    if (![NSFileManager.defaultManager isExecutableFileAtPath:path]) {charge.title = @"chargelimit · not installed"; return;}
+- (BOOL)chargeLimitInstallationExists {
+    struct stat info;
+    return lstat(chargeLimitPath.fileSystemRepresentation, &info) == 0 ||
+           lstat("/Library/LaunchDaemons/local.chargelimit.plist", &info) == 0 ||
+           lstat("/opt/homebrew/bin/chargelimit", &info) == 0 ||
+           lstat("/usr/local/etc/chargelimit.conf", &info) == 0;
+}
+- (NSURL *)chargeLimitPackage {
+    if (@available(macOS 15.8, *)) {
+        return [NSBundle.mainBundle URLForResource:@"chargelimit" withExtension:@"pkg"];
+    }
+    return nil;
+}
+- (void)updateChargeInstallItem {
+    chargeInstall.hidden = !chargeInstallTask && ([self chargeLimitInstallationExists] || ![self chargeLimitPackage]);
+    chargeInstall.enabled = !chargeInstallTask;
+    chargeInstall.title = chargeInstallTask ? @"Installing chargelimit…" : @"Install chargelimit…";
+}
+- (void)installChargeLimit:(id)sender {
+    if (chargeInstallTask) return;
+    NSURL *package = [self chargeLimitPackage];
+    if (!package || [self chargeLimitInstallationExists]) {
+        [self readCharge];
+        return;
+    }
+    NSURL *script = [NSBundle.mainBundle URLForResource:@"InstallChargeLimit" withExtension:@"applescript"];
+    if (!script) {
+        [self message:@"The chargelimit installer is missing."];
+        return;
+    }
     NSTask *task = [NSTask new];
-    task.executableURL = [NSURL fileURLWithPath:path];
+    task.executableURL = [NSURL fileURLWithPath:@"/usr/bin/osascript"];
+    task.arguments = @[script.path, package.path];
+    task.standardInput = NSFileHandle.fileHandleWithNullDevice;
+    task.standardOutput = NSFileHandle.fileHandleWithNullDevice;
+    task.terminationHandler = ^(NSTask *finished) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self->chargeInstallTask = nil;
+            if (finished.terminationStatus != 0)
+                [self message:@"chargelimit installation failed."];
+            [self readCharge];
+        });
+    };
+    NSError *error = nil;
+    if (![task launchAndReturnError:&error]) {
+        [self message:error.localizedDescription];
+        return;
+    }
+    chargeInstallTask = task;
+    [self updateChargeInstallItem];
+}
+- (void)readCharge {
+    [self updateChargeInstallItem];
+    if (chargeTask) return;
+    if (![NSFileManager.defaultManager isExecutableFileAtPath:chargeLimitPath]) {
+        charge.title = [self chargeLimitInstallationExists] ? @"chargelimit · unavailable" : @"chargelimit · not installed";
+        return;
+    }
+    NSTask *task = [NSTask new];
+    task.executableURL = [NSURL fileURLWithPath:chargeLimitPath];
+    // The independent chargelimit launch daemon applies the firmware setting.
     task.arguments = @[@"status"];
+    task.standardInput = NSFileHandle.fileHandleWithNullDevice;
     NSPipe *out = [NSPipe pipe];
     task.standardOutput = out;
     task.standardError = NSFileHandle.fileHandleWithNullDevice;
