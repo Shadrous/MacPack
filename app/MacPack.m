@@ -164,7 +164,7 @@ static NSAttributedString *readingTitle(NSString *text) {
     joulePlaceholder.enabled = NO;
     joulePlaceholder.attributedTitle = readingTitle(joulePlaceholder.title);
     NSArray<NSString *> *titles = @[@"Battery", @"Apps", @"System", @"Devices"];
-    const NSUInteger capacities[] = {4, 9, 4, 9};
+    const NSUInteger capacities[] = {4, 10, 4, 9};
     NSMutableArray *sections = [NSMutableArray arrayWithCapacity:titles.count];
     for (NSUInteger group = 0; group < titles.count; group++) {
         NSMenuItem *heading;

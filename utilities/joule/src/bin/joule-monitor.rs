@@ -3,6 +3,7 @@
 use joule::power::{PowerSampler, Snapshot, menu_title};
 use joule::sampler::{Device, devices};
 use std::io::{self, BufRead};
+use std::path::Path;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -21,6 +22,14 @@ enum Message {
 }
 
 fn main() {
+    let executable = std::env::current_exe()
+        .ok()
+        .and_then(|path| path.canonicalize().ok());
+    // The worker resides at MacPack.app/Contents/Helpers/joule-monitor.
+    let host_bundle = executable
+        .as_deref()
+        .and_then(|path| path.ancestors().nth(3))
+        .filter(|path| path.extension().is_some_and(|ext| ext == "app"));
     let (sender, receiver) = mpsc::channel();
     let input = sender.clone();
     thread::spawn(move || {
@@ -86,7 +95,7 @@ fn main() {
                         hid.clone(),
                         &bluetooth,
                     );
-                    let rows = detail_rows(&snapshot, &connected);
+                    let rows = detail_rows(&snapshot, &connected, host_bundle);
                     println!(
                         "details {}",
                         serde_json::to_string(&rows).expect("string rows")
@@ -103,7 +112,11 @@ fn main() {
     }
 }
 
-fn detail_rows(snapshot: &Snapshot, devices: &[Device]) -> Vec<Vec<String>> {
+fn detail_rows(
+    snapshot: &Snapshot,
+    devices: &[Device],
+    host_bundle: Option<&Path>,
+) -> Vec<Vec<String>> {
     let mut battery = Vec::new();
     let b = &snapshot.battery;
     if b.present {
@@ -141,20 +154,30 @@ fn detail_rows(snapshot: &Snapshot, devices: &[Device]) -> Vec<Vec<String>> {
         }
     }
 
-    let mut apps: Vec<_> = snapshot
+    let is_host = |app: &joule::sampler::AppUsage| {
+        host_bundle.is_some() && app.bundle.as_deref() == host_bundle
+    };
+    let mut regular_apps = snapshot
         .apps
         .iter()
-        .filter(|app| app.watts >= MIN_WATTS)
-        .collect();
-    let mut app_rows: Vec<_> = apps
-        .drain(..apps.len().min(MAX_ROWS))
+        .filter(|app| !is_host(app) && app.watts >= MIN_WATTS);
+    let mut app_rows: Vec<_> = regular_apps
+        .by_ref()
+        .take(MAX_ROWS)
         .map(|app| power_row(&app.name, app.watts))
         .collect();
-    if !apps.is_empty() {
-        app_rows.push(power_row(
-            "Other apps",
-            apps.iter().map(|app| app.watts).sum(),
-        ));
+    if host_bundle.is_some() {
+        let row = match snapshot.apps.iter().find(|app| is_host(app)) {
+            Some(app) if app.watts > 0.0 && app.watts < 0.01 => "MacPack · <0.01 W".into(),
+            Some(app) => power_row("MacPack", app.watts),
+            None if snapshot.samples <= 1 => "MacPack · Measuring…".into(),
+            None => "MacPack · Unavailable".into(),
+        };
+        app_rows.push(row);
+    }
+    let other_watts: f64 = regular_apps.map(|app| app.watts).sum();
+    if other_watts > 0.0 {
+        app_rows.push(power_row("Other apps", other_watts));
     }
 
     let draw = snapshot.breakdown;
@@ -195,4 +218,34 @@ fn detail_rows(snapshot: &Snapshot, devices: &[Device]) -> Vec<Vec<String>> {
 
 fn power_row(label: &str, watts: f64) -> String {
     format!("{label} · {watts:.2} W")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use joule::sampler::AppUsage;
+    use std::path::PathBuf;
+
+    #[test]
+    fn only_macpack_bypasses_the_app_cutoff() {
+        let mut snapshot = Snapshot::default();
+        for (name, watts) in (0..10)
+            .map(|index| (format!("App {index}"), 0.1))
+            .chain([("Renamed MacPack".into(), 0.001), ("ChatGPT".into(), 0.001)])
+        {
+            snapshot.apps.push(AppUsage {
+                key: name.clone(),
+                bundle: Some(PathBuf::from(format!("{name}.app"))),
+                name,
+                watts,
+                gpu_watts: 0.0,
+                cpu: 0.0,
+                processes: 1,
+            });
+        }
+        let rows = detail_rows(&snapshot, &[], Some(Path::new("Renamed MacPack.app")));
+        assert_eq!(rows[1].len(), 10);
+        assert_eq!(&rows[1][8..], ["MacPack · <0.01 W", "Other apps · 0.20 W"]);
+        assert!(rows[1].iter().all(|row| !row.starts_with("ChatGPT")));
+    }
 }

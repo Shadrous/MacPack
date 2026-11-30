@@ -72,6 +72,7 @@
         stage++;
     }
     if (stage == 1 && joulePlaceholder.hidden) {
+        BOOL foundMacPack = NO;
         for (NSArray<NSMenuItem *> *section in jouleSections) {
             for (NSUInteger index = 1; index < section.count; index++) {
                 NSMenuItem *reading = section[index];
@@ -79,8 +80,10 @@
                 if (reading.enabled || reading.action) [self fail:@"Power details are actionable"];
                 NSColor *color = [reading.attributedTitle attribute:NSForegroundColorAttributeName atIndex:0 effectiveRange:NULL];
                 if (![color isEqual:NSColor.labelColor]) [self fail:@"Power details do not use the normal label color"];
+                foundMacPack |= [reading.title hasPrefix:@"MacPack · "] && [reading.title hasSuffix:@" W"];
             }
         }
+        if (!foundMacPack) [self fail:@"MacPack is missing a measured power row"];
         [self menuDidClose:jouleMenu];
         if (jouleMenuOpen) [self fail:@"Details sampling survived submenu close"];
         [self toggle:row[Joule]];
