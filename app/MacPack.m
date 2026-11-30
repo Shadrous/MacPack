@@ -4,7 +4,7 @@
 
 typedef NS_ENUM(NSInteger, Utility) { Joule, Wheel, Fan, Count };
 static NSString *const names[] = {@"Joule", @"WheelGlide", @"Fan Control"};
-static NSString *const helpers[] = {@"Joule.app/Contents/MacOS/Joule", @"WheelGlide.app/Contents/MacOS/wheelglide", @"fan-control"};
+static NSString *const helpers[] = {@"joule-monitor", @"WheelGlide.app/Contents/MacOS/wheelglide", @"fan-control"};
 static NSString *const identifiers[] = {@"dev.joule.menubar", @"local.wheelglide.app", @"local.fan-control.app"};
 static const double travels[] = {0.5, 0.75, 1, 1.25, 1.4, 1.5, 2, 3, 4};
 static NSString *const chargeLimitPath = @"/usr/local/bin/chargelimit";
@@ -21,12 +21,14 @@ static NSString *const chargeLimitPath = @"/usr/local/bin/chargelimit";
     NSStatusItem *status;
     NSMenu *menu;
     NSMenuItem *row[Count], *charge, *chargeInstall, *panel, *inverse, *fanSettings, *note;
-    NSMenu *travelMenu, *presetMenu;
+    NSMenu *jouleMenu, *travelMenu, *presetMenu;
+    NSMenuItem *joulePlaceholder;
+    NSArray<NSArray<NSMenuItem *> *> *jouleSections;
     Child *children[Count];
     NSString *watts, *preset, *requestedPreset;
     NSTask *chargeTask, *chargeInstallTask;
     NSTimer *chargeTimer;
-    BOOL quitting, fanPending, fanEnabled;
+    BOOL quitting, fanPending, fanEnabled, jouleMenuOpen;
 }
 @end
 
@@ -65,7 +67,10 @@ static NSString *const chargeLimitPath = @"/usr/local/bin/chargelimit";
         }
     }
     [menu addItem:NSMenuItem.separatorItem];
-    panel = [self item:@"Open Joule panel" in:menu action:@selector(openPanel:)];
+    jouleMenu = [self submenu:@"Open Joule panel" in:menu];
+    jouleMenu.delegate = self;
+    panel = [menu itemWithTitle:@"Open Joule panel"];
+    [self buildJouleMenu];
     NSMenu *wheelSettings = [self submenu:@"WheelGlide settings" in:menu];
     travelMenu = [self submenu:@"Wheel travel" in:wheelSettings];
     for (NSUInteger i = 0; i < sizeof(travels)/sizeof(*travels); i++) {
@@ -149,10 +154,53 @@ static NSString *const chargeLimitPath = @"/usr/local/bin/chargelimit";
     }
     [self refresh];
 }
-- (void)openPanel:(id)sender {
-    NSRect frame = status.button.window.frame;
-    CGFloat height = NSScreen.screens.firstObject.frame.size.height;
-    [self send:[NSString stringWithFormat:@"panel %f %f %f %f", NSMinX(frame), height-NSMaxY(frame), NSWidth(frame), NSHeight(frame)] to:Joule];
+- (void)buildJouleMenu {
+    joulePlaceholder = [jouleMenu addItemWithTitle:@"Sampling power…" action:NULL keyEquivalent:@""];
+    joulePlaceholder.enabled = NO;
+    NSArray<NSString *> *titles = @[@"Battery", @"Apps", @"System", @"Devices"];
+    const NSUInteger capacities[] = {4, 9, 4, 9};
+    NSMutableArray *sections = [NSMutableArray arrayWithCapacity:titles.count];
+    for (NSUInteger group = 0; group < titles.count; group++) {
+        NSMenuItem *heading;
+        if (@available(macOS 14.0, *)) {
+            heading = [NSMenuItem sectionHeaderWithTitle:titles[group]];
+            [jouleMenu addItem:heading];
+        } else {
+            heading = [jouleMenu addItemWithTitle:titles[group] action:NULL keyEquivalent:@""];
+        }
+        heading.enabled = NO;
+        heading.hidden = YES;
+        NSMutableArray *items = [NSMutableArray arrayWithObject:heading];
+        for (NSUInteger i = 0; i < capacities[group]; i++) {
+            NSMenuItem *item = [jouleMenu addItemWithTitle:@"" action:NULL keyEquivalent:@""];
+            item.indentationLevel = 1;
+            item.enabled = NO;
+            item.hidden = YES;
+            [items addObject:item];
+        }
+        [sections addObject:items];
+    }
+    jouleSections = sections;
+}
+- (void)setJouleSections:(NSArray *)details {
+    BOOL populated = NO;
+    for (NSUInteger group = 0; group < jouleSections.count; group++) {
+        NSArray<NSMenuItem *> *items = jouleSections[group];
+        NSArray *values = group < details.count && [details[group] isKindOfClass:NSArray.class] ? details[group] : nil;
+        BOOL visible = NO;
+        for (NSUInteger index = 1; index < items.count; index++) {
+            id value = index <= values.count ? values[index - 1] : nil;
+            NSMenuItem *item = items[index];
+            BOOL hasValue = [value isKindOfClass:NSString.class] && [value length] > 0;
+            if (hasValue && ![item.title isEqual:value]) item.title = value;
+            item.hidden = !hasValue;
+            visible |= hasValue;
+        }
+        items.firstObject.hidden = !visible;
+        populated |= visible;
+    }
+    joulePlaceholder.title = details ? @"No power details available" : @"Sampling power…";
+    joulePlaceholder.hidden = populated;
 }
 - (void)line:(NSString *)line utility:(Utility)u {
     Child *c = children[u];
@@ -171,6 +219,10 @@ static NSString *const chargeLimitPath = @"/usr/local/bin/chargelimit";
             if (u == Wheel) [self settings];
         } else if (u == Joule && [line hasPrefix:@"watts "]) {
             watts = [line substringFromIndex:6];
+        } else if (u == Joule && [line hasPrefix:@"details "]) {
+            NSData *data = [[line substringFromIndex:8] dataUsingEncoding:NSUTF8StringEncoding];
+            id details = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
+            if ([details isKindOfClass:NSArray.class]) [self setJouleSections:details];
         } else if (u == Fan && [line hasPrefix:@"preset "]) {
             fanPending = NO; preset = [line substringFromIndex:7];
             if ([preset isEqual:@"Default"]) {c.stopping = YES; [c.input closeFile];}
@@ -178,9 +230,12 @@ static NSString *const chargeLimitPath = @"/usr/local/bin/chargelimit";
     }
     [self refresh];
 }
+- (BOOL)standaloneUtilityIsRunning:(Utility)u {
+    return [NSRunningApplication runningApplicationsWithBundleIdentifier:identifiers[u]].count != 0;
+}
 - (void)start:(Utility)u {
     if (children[u] || quitting) return;
-    if ([NSRunningApplication runningApplicationsWithBundleIdentifier:identifiers[u]].count) {
+    if ([self standaloneUtilityIsRunning:u]) {
         [self message:[NSString stringWithFormat:@"Quit standalone %@ before enabling it here.", names[u]]]; return;
     }
     [self message:nil];
@@ -218,7 +273,11 @@ static NSString *const chargeLimitPath = @"/usr/local/bin/chargelimit";
             if (!c.stopping && c.task.terminationStatus && self->note.hidden)
                 [self message:[NSString stringWithFormat:@"%@ exited (%d)", names[u], c.task.terminationStatus]];
             self->children[u] = nil;
-            if (u == Joule) self->watts = nil;
+            if (u == Joule) {
+                self->watts = nil;
+                self->jouleMenuOpen = NO;
+                [self setJouleSections:nil];
+            }
             if (u == Fan) {
                 if (c.task.terminationStatus || ![self->preset isEqual:@"Default"]) self->fanEnabled = NO;
                 if (!self->fanEnabled) self->preset = nil;
@@ -333,12 +392,26 @@ static NSString *const chargeLimitPath = @"/usr/local/bin/chargelimit";
     } else charge.title = @"chargelimit · unavailable";
 }
 - (void)menuWillOpen:(NSMenu *)sender {
+    if (sender == jouleMenu) {
+        jouleMenuOpen = YES;
+        [self send:@"details on" to:Joule];
+        return;
+    }
     [self readCharge];
     [chargeTimer invalidate];
     chargeTimer = [NSTimer timerWithTimeInterval:5 repeats:YES block:^(NSTimer *timer){[self readCharge];}];
     [NSRunLoop.mainRunLoop addTimer:chargeTimer forMode:NSRunLoopCommonModes];
 }
-- (void)menuDidClose:(NSMenu *)sender { [chargeTimer invalidate]; chargeTimer = nil; }
+- (void)menuDidClose:(NSMenu *)sender {
+    if (jouleMenuOpen) {
+        jouleMenuOpen = NO;
+        [self send:@"details off" to:Joule];
+    }
+    if (sender == menu) {
+        [chargeTimer invalidate];
+        chargeTimer = nil;
+    }
+}
 - (void)quit:(id)sender { [NSApp terminate:nil]; }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
     if (!children[Joule] && !children[Wheel] && !children[Fan]) return NSTerminateNow;

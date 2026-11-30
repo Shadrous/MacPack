@@ -5,6 +5,7 @@
 
 use crate::macos::{AnchorRect, ClickOutsideMonitor, StatusItem};
 use crate::monitor::Monitor;
+use joule::power::menu_title;
 use crate::ui::panel::{self, Panel};
 use futures::StreamExt;
 use futures::channel::mpsc;
@@ -196,15 +197,5 @@ impl Controller {
             });
         }
         self.monitor.update(cx, |m, cx| m.set_panel_open(false, cx));
-    }
-}
-
-fn menu_title(watts: f64) -> String {
-    if watts <= 0.0 {
-        String::new()
-    } else if watts < 10.0 {
-        format!("{watts:.1} W")
-    } else {
-        format!("{watts:.0} W")
     }
 }

@@ -2,22 +2,32 @@
 name = "joule"
 version = "0.1.4"
 edition = "2024"
+default-run = "joule"
 description = "A featherweight macOS menu bar app that shows which apps and devices are drawing power."
 license = "MIT"
 repository = "https://github.com/Shadrous/joule"
 keywords = ["macos", "menubar", "battery", "energy", "gpui"]
 categories = ["gui", "os::macos-apis"]
 
+[features]
+default = ["desktop"]
+desktop = ["dep:gpui", "dep:futures", "dep:objc2", "dep:raw-window-handle", "dep:block2", "dep:objc2-foundation", "dep:objc2-app-kit"]
+
+[[bin]]
+name = "joule"
+path = "src/main.rs"
+required-features = ["desktop"]
+
 [dependencies]
-gpui = { version = "0.2.2", default-features = false, features = ["font-kit", "runtime_shaders"] }
-futures = "0.3"
+gpui = { version = "0.2.2", default-features = false, features = ["font-kit", "runtime_shaders"], optional = true }
+futures = { version = "0.3", optional = true }
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 core-foundation = "0.10"
 core-foundation-sys = "0.8"
-objc2 = "0.6"
-raw-window-handle = "0.6"
-block2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSString", "NSData", "NSGeometry", "NSObject", "NSArray", "NSDictionary"] }
-objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSStatusBar", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSView", "NSResponder", "NSImage", "NSWindow", "NSScreen", "NSEvent", "NSWorkspace", "NSBitmapImageRep", "NSImageRep", "NSGraphics", "NSRunningApplication", "NSCell", "NSButtonCell", "NSActionCell", "NSGraphicsContext", "NSAppearance", "NSFontDescriptor", "NSFont", "block2", "objc2-core-foundation"] }
+objc2 = { version = "0.6", optional = true }
+raw-window-handle = { version = "0.6", optional = true }
+block2 = { version = "0.6", optional = true }
+objc2-foundation = { version = "0.3", features = ["NSString", "NSData", "NSGeometry", "NSObject", "NSArray", "NSDictionary"], optional = true }
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSStatusBar", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSView", "NSResponder", "NSImage", "NSWindow", "NSScreen", "NSEvent", "NSWorkspace", "NSBitmapImageRep", "NSImageRep", "NSGraphics", "NSRunningApplication", "NSCell", "NSButtonCell", "NSActionCell", "NSGraphicsContext", "NSAppearance", "NSFontDescriptor", "NSFont", "block2", "objc2-core-foundation"], optional = true }

@@ -4,10 +4,10 @@ mod controller;
 mod icons;
 mod macos;
 mod monitor;
-mod sampler;
 mod ui;
 
 use gpui::{Application, Entity, Global};
+use joule::sampler;
 
 /// Keeps the controller (and with it the status item) alive for the app's lifetime.
 struct Root(#[allow(dead_code)] Entity<controller::Controller>);

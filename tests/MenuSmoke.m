@@ -11,6 +11,10 @@
     NSImage *packImage;
     BOOL simulateMissingChargeLimit;
 }
+- (BOOL)standaloneUtilityIsRunning:(Utility)u {
+    // The packaged monitor has no UI and can be exercised beside standalone Joule.
+    return u != Joule && [super standaloneUtilityIsRunning:u];
+}
 - (BOOL)chargeLimitInstallationExists {
     return !simulateMissingChargeLimit && [super chargeLimitInstallationExists];
 }
@@ -62,13 +66,23 @@
             ![status.button.title containsString:watts] || ![preset isEqual:@"Default"])
             [self fail:@"Enabled controls did not reflect child state"];
         fprintf(stderr,"Charge: %s; tray: %s\n",charge.title.UTF8String,status.button.title.UTF8String);
-        [self openPanel:nil];
+        if (panel.submenu != jouleMenu || joulePlaceholder.hidden)
+            [self fail:@"Joule details did not start as a native submenu"];
+        [self menuWillOpen:jouleMenu];
         stage++;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2*NSEC_PER_SEC),dispatch_get_main_queue(),^{
-            [self toggle:self->row[Joule]]; [self toggle:self->row[Fan]];
-            if (self->status.button.title.length || self->panel.enabled) [self fail:@"Wattage survived disable"];
-            self->stage++;
-        });
+    }
+    if (stage == 1 && joulePlaceholder.hidden) {
+        NSMenuItem *battery = jouleSections[0][1];
+        NSMenuItem *firstApp = jouleSections[1][1];
+        if ((!battery.hidden && (battery.enabled || battery.action)) ||
+            (!firstApp.hidden && (firstApp.enabled || firstApp.action)))
+            [self fail:@"Power details are actionable"];
+        [self menuDidClose:jouleMenu];
+        if (jouleMenuOpen) [self fail:@"Details sampling survived submenu close"];
+        [self toggle:row[Joule]];
+        [self toggle:row[Fan]];
+        if (status.button.title.length || panel.enabled) [self fail:@"Wattage survived disable"];
+        stage++;
     }
     if (stage == 2 && !children[Joule] && !children[Fan]) {
         if (![NSFileManager.defaultManager fileExistsAtPath:@"/Library/PrivilegedHelperTools/local.fan-control.helper"]) {
@@ -90,7 +104,11 @@
         stage = 5;
     }
     if (stage == 5) {
-        puts("Menu smoke passed: workers reaped, tray reset, charge row disabled.");
+        if (joulePlaceholder.hidden) [self fail:@"Joule placeholder was not restored"];
+        for (NSArray<NSMenuItem *> *section in jouleSections)
+            for (NSMenuItem *item in section)
+                if (!item.hidden) [self fail:@"Joule detail rows survived worker shutdown"];
+        puts("Menu smoke passed: native Joule rows updated, workers reaped, tray reset, charge row disabled.");
         [NSApp terminate:nil];
     }
 }

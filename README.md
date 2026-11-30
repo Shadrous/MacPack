@@ -4,7 +4,7 @@ MacPack puts Joule, chargelimit, WheelGlide and Fan Control in one macOS menu-ba
 
 | Control | Behavior |
 | --- | --- |
-| Joule | Live wattage appears beside the MacPack backpack icon. **Open Joule panel** opens the original monitor. Switching Joule off immediately clears the watts. |
+| Joule | Live wattage appears beside the MacPack backpack icon. **Open Joule panel** is a native submenu with live battery, app, system and device readings. Switching Joule off immediately clears the watts. |
 | chargelimit | A read-only row displays the firmware limit and thresholds. **Install chargelimit…** appears separately when the bundled installer is available and no existing setup is detected. |
 | WheelGlide | Smooths conventional vertical mouse-wheel events over 150 ms. Trackpads, horizontal scrolling and modified events pass through. **WheelGlide settings** adjusts travel from 0.5× to 4× and toggles inversion. Defaults are 1.4× and inversion on. Settings persist and take effect on the next wheel event. |
 | Fan Control | Starts in Default (automatic). Select Turbo for each fan’s maximum or Silent for its minimum under low cooling demand. Silent releases control if macOS reports thermal pressure. Disabling the utility releases its session. |
@@ -23,7 +23,7 @@ The bundled CLI is built from [chargelimit at commit 0e989bb](https://github.com
 
 The resident executable uses Objective-C and AppKit. It sleeps in the native event loop with the menu closed and all switches off. Workers communicate over inherited pipes. A child’s ready message turns on its checkmark. Closing its input requests shutdown and also covers host crashes. They have no independent menu-bar items in managed mode.
 
-Joule owns its original power sampler and panel. WheelGlide keeps its Quartz tap, Rust motion engine and native animation timer. The timer runs only during scrolling. The Rust fan worker probes the hardware once on activation and exits in Default. A custom preset starts it again. The privileged helper starts only during a custom preset session. Firmware support requires per-fan mode and target keys. After a forcibly killed privileged helper, quit other fan controllers before explicitly restoring automatic control with `sudo /Library/PrivilegedHelperTools/local.fan-control.helper --restore-auto`.
+Joule reuses its Rust power samplers in a bundled worker with no GPUI dependency. Wattage updates every ten seconds, with readings every two seconds while the native submenu is open. WheelGlide keeps its Quartz tap, Rust motion engine and native animation timer. The timer runs only during scrolling. The Rust fan worker probes the hardware once on activation and exits in Default. A custom preset starts it again. The privileged helper starts only during a custom preset session. Firmware support requires per-fan mode and target keys. After a forcibly killed privileged helper, quit other fan controllers before explicitly restoring automatic control with `sudo /Library/PrivilegedHelperTools/local.fan-control.helper --restore-auto`.
 
 ## Verify and measure
 

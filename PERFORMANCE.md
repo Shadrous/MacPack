@@ -1,5 +1,7 @@
 # Release measurements
 
+These measurements are from the release that bundled Joule’s GPUI panel, before it was replaced by the AppKit submenu.
+
 MacBook Pro (MacBookPro17,1), Apple M1, 16 GB, macOS 15.8.3. The benchmark launches with the menu and Joule panel closed and Fan Control in Default. It does not open either surface or generate scroll events. chargelimit was already enforcing 70% / 65% in firmware. Its status process runs briefly when the menu is open.
 
 Each row starts a fresh release app with Launch Services. After a 12-second settling period and a readiness check, the script samples each live MacPack process once per second for 45 seconds. Memory is median combined physical footprint (MiB). CPU is the change in user and system time, including reaped subprocess CPU time, expressed as a percentage of one core. Interrupt wakeups are kernel interrupt wakeup counts per second. System-wide services such as WindowServer are outside the process totals.

@@ -1,7 +1,8 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-cargo build --locked --release
+cargo build --locked --release --workspace --exclude joule
+cargo build --locked --release -p joule --no-default-features --bin joule-monitor
 build=${CARGO_TARGET_DIR:-target}/release
 contents=dist/MacPack.app/Contents
 helpers="$contents/Helpers"
@@ -12,16 +13,15 @@ mkdir -p "$contents/MacOS" "$helpers"
 cp app/Info.plist "$contents/"
 xcrun clang -mmacosx-version-min=12.0 -Os -fobjc-arc -Wall -Wextra -Wno-unused-parameter app/MacPack.m -framework AppKit -o "$contents/MacOS/MacPack"
 strip -x "$contents/MacOS/MacPack"
-for name in Joule WheelGlide; do
-    lower=$(echo "$name" | tr '[:upper:]' '[:lower:]')
-    nested="$helpers/$name.app/Contents"
-    mkdir -p "$nested/MacOS" "$nested/Resources"
-    cp "utilities/$lower/Info.plist" "$nested/"
-    cp utilities/"$lower"/assets/*.icns "$nested/Resources/"
-    exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$nested/Info.plist")
-    cp "$build/$lower" "$nested/MacOS/$exe"
-    codesign --force --sign - "$helpers/$name.app"
-done
+rm -rf "$helpers/Joule.app"
+cp "$build/joule-monitor" "$helpers/"
+codesign --force --sign - "$helpers/joule-monitor"
+nested="$helpers/WheelGlide.app/Contents"
+mkdir -p "$nested/MacOS" "$nested/Resources"
+cp utilities/wheelglide/Info.plist "$nested/"
+cp utilities/wheelglide/assets/WheelGlide.icns "$nested/Resources/"
+cp "$build/wheelglide" "$nested/MacOS/"
+codesign --force --sign - "$helpers/WheelGlide.app"
 cp "$build/fan-control" "$helpers/"
 codesign --force --sign - "$helpers/fan-control"
 if [ "$(/usr/bin/uname -m)" = arm64 ]; then
